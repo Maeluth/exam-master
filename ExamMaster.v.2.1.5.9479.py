@@ -211,6 +211,17 @@ class ConnectionManager:
             self._health_check_thread.join(timeout=5)
         logger.info("Остановлен мониторинг соединения")
     
+    def disconnect(self):
+        """Отключиться от Telegram API"""
+        with self._lock:
+            try:
+                if self.bot:
+                    self.bot.stop_polling()
+                self.is_connected = False
+                logger.info("Отключение от Telegram API")
+            except Exception as e:
+                logger.error(f"Ошибка отключения: {e}")
+    
     def safe_send_message(self, chat_id: int, text: str, **kwargs):
         """Безопасная отправка сообщения с переподключением"""
         max_retries = 3
@@ -370,7 +381,7 @@ class AdManager:
                 if chat_id in self.ad_messages:
                     try:
                         if connection_manager.bot:
-                            connection_manager.connection_manager.bot.delete_message(chat_id, self.ad_messages[chat_id])
+                            connection_manager.bot.delete_message(chat_id, self.ad_messages[chat_id])
                     except:
                         pass
                 
@@ -449,7 +460,7 @@ class AdManager:
                         new_caption = ad_text.replace(f"⏰ Реклама исчезнет через {AD_COUNTDOWN_SECONDS_ACTIVE} секунд...", 
                                                     f"⏰ Осталось {i} секунд...")
                         if connection_manager.bot:
-                            connection_manager.connection_manager.bot.edit_message_caption(
+                            connection_manager.bot.edit_message_caption(
                                 chat_id=chat_id,
                                 message_id=ad_message.message_id,
                                 caption=new_caption
@@ -460,7 +471,7 @@ class AdManager:
                 # Удаление рекламного сообщения
                 try:
                     if connection_manager.bot:
-                        connection_manager.connection_manager.bot.delete_message(chat_id, ad_message.message_id)
+                        connection_manager.bot.delete_message(chat_id, ad_message.message_id)
                 except:
                     pass
                     
@@ -577,7 +588,6 @@ class PlayerStatsManager:
         # Если марафон пройден на 100%
         if score == total:
             stats['marathons_completed'] += 1
-            stats['best_marathon_score'] = 0  # Сбрасываем лучший результат при полном прохождении
         else:
             # Обновляем лучший результат, если он больше текущего
             if score > stats['best_marathon_score']:
@@ -1107,11 +1117,6 @@ class GameManager:
                 "correct": 1
             },
             {
-                "question": "В каком году началась Первая мировая война?",
-                "options": ["1913", "1914", "1915", "1916"],
-                "correct": 1
-            },
-            {
                 "question": "Какой самый большой океан на Земле?",
                 "options": ["Атлантический", "Тихий", "Индийский", "Северный Ледовитый"],
                 "correct": 1
@@ -1523,7 +1528,7 @@ def show_start_ad(chat_id: int):
             try:
                 new_caption = ad_text.replace(f"⏰ Осталось {AD_COUNTDOWN_SECONDS_ACTIVE} секунд...", f"⏰ Осталось {i} секунд...")
                 if connection_manager.bot:
-                    connection_manager.connection_manager.bot.edit_message_caption(
+                    connection_manager.bot.edit_message_caption(
                         chat_id=chat_id,
                         message_id=ad_message.message_id,
                         caption=new_caption
@@ -1534,7 +1539,7 @@ def show_start_ad(chat_id: int):
         # Удаление рекламного сообщения
         try:
             if connection_manager.bot:
-                connection_manager.connection_manager.bot.delete_message(chat_id, ad_message.message_id)
+                connection_manager.bot.delete_message(chat_id, ad_message.message_id)
         except:
             pass
         
@@ -2146,7 +2151,8 @@ def send_next_question(chat_id: int):
             )
             
             msg = connection_manager.safe_send_message(chat_id, message_text, reply_markup=markup)
-            game_manager.messages_to_delete[chat_id] = msg.message_id
+            if msg is not None:
+                game_manager.messages_to_delete[chat_id] = msg.message_id
             
             # Сброс флага правильного ответа
             game['answered_correctly'] = False
